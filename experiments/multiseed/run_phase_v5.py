@@ -234,7 +234,7 @@ def run_one_seed(seed: int, args: argparse.Namespace) -> dict:
 def main() -> None:
     args = _build_arg_parser().parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    print(f"Phase V5 — multi-seed retrain (ewat_v5, Train Ticket)")
+    print("Phase V5 — multi-seed retrain (ewat_v5, Train Ticket)")
     print(f"  Dataset: {args.dataset}")
     print(f"  Features: {args.features_root}")
     print(f"  Output:  {args.output}")
@@ -249,7 +249,7 @@ def main() -> None:
             json.dumps(summaries, indent=2)
         )
 
-    print(f"\n=== Done ===")
+    print("\n=== Done ===")
     print(f"All summaries: {args.output / 'all_summaries.json'}")
     print(f"Now run: python -m experiments.multiseed.aggregate_phase_h --output {args.output}")
 
