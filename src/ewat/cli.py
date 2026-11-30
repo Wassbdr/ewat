@@ -1,9 +1,19 @@
-"""`ewat` command line: offline synthetic demo, benchmark, window prediction, API.
+"""`ewat` command line.
 
-ewat demo                      # one synthetic episode end to end + poster
-ewat benchmark --episodes 50   # seeded synthetic benchmark → JSON
-ewat predict window.json       # metrics window → drift, fault type, latency
-ewat serve                     # FastAPI on :8000
+Synthetic demo (no data needed):
+  ewat demo                      one synthetic episode end to end + poster
+  ewat benchmark --episodes 50   seeded synthetic benchmark → JSON
+  ewat predict window.json       metrics window → drift, fault type, latency
+  ewat serve                     FastAPI on :8000
+
+Public comparison with the reference detectors (extra: bench):
+  ewat data rcaeval              download RCAEval RE1/RE2, verify checksums
+  ewat compare --suite all       dev / held-out comparison → JSON + table
+
+Your own metrics:
+  ewat export-prometheus ...     Prometheus → normal.npz
+  ewat fit --normal normal.npz   train on your normal period
+  ewat replay recent.npz         replay an export, print the alerts
 """
 
 from __future__ import annotations
@@ -39,12 +49,13 @@ def cmd_demo(a) -> int:
     pipe = get_pipeline(Path(a.model), retrain=a.retrain)
     e = generate_episode(a.scenario, a.seed)
     print(
-        f"\nSYNTHETIC episode '{e.scenario}' seed={e.seed}: 6 services × 17 features, "
+        f"\nSYNTHETIC episode '{e.scenario}' seed={e.seed}: "
+        f"{e.signal.shape[1]} services × {e.signal.shape[2]} features, "
         f"{len(e.phase)} steps of 30 s  (fault target: {e.target})"
     )
     print(
-        f"phases: normal 0–{e.drift_start - 1} · harmless drift {e.drift_start}–"
-        f"{(e.fault_start or len(e.phase)) - 1} · fault {e.fault_start}–{len(e.phase) - 1}\n"
+        f"phases: normal 0..{e.drift_start - 1} · harmless drift {e.drift_start}.."
+        f"{(e.fault_start or len(e.phase)) - 1} · fault {e.fault_start}..{len(e.phase) - 1}\n"
     )
     t0 = time.perf_counter()
     run = pipe.run(e.signal, e.adjacency)
@@ -162,6 +173,132 @@ def cmd_serve(a) -> int:
     return 0
 
 
+def cmd_data(a) -> int:
+    from ewat.datasets import rcaeval
+
+    if a.from_dir:
+        root = rcaeval.prepare_from_dir(Path(a.from_dir))
+    else:
+        root = rcaeval.prepare(rcaeval.download())
+    print(f"RCAEval RE1/RE2 ready in {root} (doi:{rcaeval.DOI}, sha256 {rcaeval.ARCHIVE_SHA256})")
+    return 0
+
+
+def cmd_compare(a) -> int:
+    try:
+        from ewat.bench import report, runner, suites
+    except ImportError as exc:
+        print(f"ewat compare needs the bench extra: pip install 'ewat[bench]' ({exc})")
+        return 2
+
+    if a.merge:
+        out = report.merge([json.loads(Path(f).read_text()) for f in a.merge])
+        if a.drop_rows:
+            out.pop("rows")
+        return _write_compare(out, a.out)
+    todo = []
+    if a.suite in ("synthetic", "all"):
+        todo.append(suites.synthetic(n_heldout=a.episodes))
+    if a.suite in ("rcaeval", "all"):
+        todo += suites.rcaeval(a.groups)
+    res = runner.compare(todo, a.seeds, methods=a.methods)
+    return _write_compare(report.build(res, report.meta(todo)), a.out)
+
+
+def _write_compare(out: dict, path: str | None) -> int:
+    from ewat.bench import report
+
+    print(report.markdown(out))
+    if path:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(out, separators=(",", ":")))
+        print("→", path)
+    return 0
+
+
+def cmd_export_prometheus(a) -> int:
+    from ewat.io import prometheus
+
+    if a.print_example:
+        print(json.dumps(prometheus.EXAMPLE_QUERIES, indent=1))
+        return 0
+    if not (a.url and a.queries and a.start is not None and a.end is not None and a.out):
+        print("needs --url, --queries, --start, --end and --out (or --print-example)")
+        return 2
+    spec = json.loads(Path(a.queries).read_text())
+    exp = prometheus.export(
+        a.url, spec["queries"], a.start, a.end, a.step, spec.get("label", "service")
+    )
+    exp.save(a.out)
+    t, n, _ = exp.signal.shape
+    missing = [f for i, f in enumerate(exp.features) if np.isnan(exp.signal[..., i]).all()]
+    print(f"{a.out}: {t} steps of {a.step:g} s, {n} services {exp.services}")
+    if missing:
+        print(f"no data for: {', '.join(missing)} (ignored by ewat)")
+    return 0
+
+
+def cmd_fit(a) -> int:
+    from ewat.datasets import own
+    from ewat.early_warning.pipeline import EarlyWarningPipeline, PipelineConfig, tune_alarm
+    from ewat.io.prometheus import Export
+
+    normal = Export.load(a.normal)
+    incidents = []
+    for item in json.loads(Path(a.incidents).read_text()) if a.incidents else []:
+        exp = Export.load(item["file"])
+        incidents.append(
+            own.incident_episode(exp.signal, item["fault_step"], item["type"], exp.step_seconds)
+        )
+    eps, faults = own.episodes(normal.signal, normal.services, normal.step_seconds, incidents)
+    # a quarter of the episodes only sets the alarm settings
+    order = np.random.default_rng(a.seed).permutation(len(eps))
+    n_dev = max(len(eps) // 4, 1)
+    dev = [eps[i] for i in order[:n_dev]]
+    train = [eps[i] for i in order[n_dev:]]
+    cfg = PipelineConfig(
+        seed=a.seed, harmless=tuple(own.h.HARMLESS), faults=faults, train_iters=a.iters
+    )
+    t0 = time.perf_counter()
+    pipe = EarlyWarningPipeline.fit(train, cfg)
+    (prob, confirm), dev_j = tune_alarm(pipe, dev)
+    pipe.save(a.model)
+    kind = "recorded incidents" if incidents else "constructed fault templates"
+    print(
+        f"{len(train)} training and {len(dev)} dev episodes from {len(normal.signal)} normal steps "
+        f"({kind}: {', '.join(faults)})"
+    )
+    print(
+        f"fitted in {time.perf_counter() - t0:.0f} s; min_type_prob={prob}, "
+        f"confirm_steps={confirm}, dev detection - false alarms = {dev_j:.2f} → {a.model}"
+    )
+    return 0
+
+
+def cmd_replay(a) -> int:
+    from ewat.early_warning.pipeline import EarlyWarningPipeline
+    from ewat.io.prometheus import Export
+
+    pipe = EarlyWarningPipeline.load(a.model)
+    exp = Export.load(a.signal)
+    run = pipe.run(exp.signal)
+    shown = None
+    for s in run.steps:
+        if s.regime != shown and s.regime != "warmup":
+            typ = f" {s.predicted} p={s.probability:.2f}" if s.predicted else ""
+            print(f"t={s.t:4d} (+{s.t * exp.step_seconds:.0f} s) {s.regime}{typ}")
+            shown = s.regime
+    first = run.first_alert
+    if first:
+        print(f"ALERT at step {first.t} (+{first.t * exp.step_seconds:.0f} s): {first.alert_type}")
+    else:
+        print(f"no alert over {len(run.steps)} steps")
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(json.dumps([s.to_dict() for s in run.steps], indent=1))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from ewat.early_warning.workflow import DEFAULT_MODEL
 
@@ -209,6 +346,48 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)
     s.set_defaults(fn=cmd_serve)
+
+    dt = sub.add_parser("data", help="download and prepare a public dataset")
+    dt.add_argument("name", choices=["rcaeval"])
+    dt.add_argument("--from-dir", help="already extracted RCAEval data/ directory")
+    dt.set_defaults(fn=cmd_data)
+
+    c = sub.add_parser("compare", help="ewat vs reference detectors, dev / held-out split")
+    c.add_argument("--suite", choices=["synthetic", "rcaeval", "all"], default="synthetic")
+    c.add_argument("--groups", nargs="*", help="RCAEval groups (default: all six)")
+    c.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    c.add_argument("--methods", nargs="*", help="default: ewat and every reference")
+    c.add_argument("--episodes", type=int, default=50, help="synthetic held-out per scenario")
+    c.add_argument("--merge", nargs="+", help="join the JSON of earlier runs instead of running")
+    c.add_argument("--drop-rows", action="store_true", help="with --merge: summaries only")
+    c.add_argument("--out")
+    c.set_defaults(fn=cmd_compare)
+
+    x = sub.add_parser("export-prometheus", help="Prometheus range queries → signal .npz")
+    x.add_argument("--url", help="Prometheus base URL, e.g. http://localhost:9090")
+    x.add_argument(
+        "--queries", help="JSON file: {'label': 'service', 'queries': {feature: promql}}"
+    )
+    x.add_argument("--start", type=float, help="unix seconds")
+    x.add_argument("--end", type=float, help="unix seconds")
+    x.add_argument("--step", type=float, default=30.0, help="seconds")
+    x.add_argument("--out")
+    x.add_argument("--print-example", action="store_true", help="print a queries file and exit")
+    x.set_defaults(fn=cmd_export_prometheus)
+
+    f = sub.add_parser(
+        "fit", help="train on your own normal period (see docs/tutorial_prometheus.md)"
+    )
+    f.add_argument("--normal", required=True, help=".npz from export-prometheus, no incident in it")
+    f.add_argument("--incidents", help="JSON list of {'file', 'fault_step', 'type'}")
+    f.add_argument("--iters", type=int, default=1500)
+    f.add_argument("--seed", type=int, default=0)
+    f.set_defaults(fn=cmd_fit)
+
+    r = sub.add_parser("replay", help="replay an export through a fitted model")
+    r.add_argument("signal", help=".npz from export-prometheus")
+    r.add_argument("--out", help="write every step as JSON")
+    r.set_defaults(fn=cmd_replay)
 
     a = ap.parse_args(argv)
     return a.fn(a)
