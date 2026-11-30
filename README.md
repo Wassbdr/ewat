@@ -75,8 +75,8 @@ flowchart LR
 ```
 
 1. **Porte de drift** : MMD² entre la fenêtre de référence et les 5 derniers pas, estimé avec des features de Fourier aléatoires (O(n) au lieu de O(n²)) ; ε est le quantile 99,5 % du MMD² en régime normal.
-2. **Typage** : un encodeur spatio-temporel (STGCN) et une tête siamoise projettent la fenêtre ; un classifieur de Mahalanobis donne la classe parmi `normal`, les dérives sans gravité et les pannes. L'entrée contient les valeurs normalisées et leur tendance sur 4 pas, ce qui fait ressortir les pannes lentes (fuite mémoire).
-3. **Seconde porte** : un écart moyen entre les 3 derniers pas et la référence ouvre aussi le typage, pour les changements trop lents pour le MMD. Un plancher d'échelle appris sur les phases normales évite qu'une métrique plate (compteur d'erreurs à zéro) produise un écart énorme.
+2. **Typage** : un encodeur spatio-temporel (STGCN) et une tête siamoise projettent la fenêtre ; un classifieur de Mahalanobis donne la classe parmi `normal`, les dérives sans gravité et les pannes. L'entrée contient les valeurs normalisées et leur tendance sur 4 pas, ce qui réduit les fausses alertes sur dérive sans gravité.
+3. **Seconde porte** : un écart moyen entre les 3 derniers pas et la référence ouvre aussi le typage, pour les changements trop lents pour le MMD (fuite mémoire). Un plancher d'échelle appris sur les phases normales évite qu'une métrique plate (compteur d'erreurs à zéro) produise un écart énorme.
 4. **Look-through** : une dérive typée sans gravité pendant 6 pas remplace la référence et ne lève pas d'alerte ; une panne confirmée 2 ou 3 pas de suite (réglé sur dev) lève une alerte typée.
 
 Chaque composant vient de `src/ewat/` (`drift/`, `encoder/`, `typing/`, `openset/`) ; `src/ewat/early_warning/` les assemble.

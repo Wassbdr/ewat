@@ -109,20 +109,25 @@ lieu de détecteur de rupture.
 
 ## Changements de méthode et effet mesuré
 
-Mesures avant gel, sur dev (RCAEval) ou sur un balayage synthétique à 1 ou 3
-graines.
+Mesures avant gel, sur les épisodes dev, à 1 ou 3 graines.
 
 | Changement | Mesure | Avant | Après | Décision |
 |---|---|---|---|---|
-| Tendance sur 4 pas + seconde porte | synthétique, détection | 90,6 % | 96,3 % | gardé |
-| idem | synthétique, délai p90 | 540 s | 330 s | gardé |
-| idem | synthétique, type correct (1 graine) | 99,7 % | 81,0 % | coût accepté, signalé |
+| Seconde porte (écart moyen sur 3 pas) | synthétique, détection (3 graines avant, 1 après) | 90,6 % | 97,3 % | gardé |
+| idem | synthétique, délai p90 | 540 s | 300 s | gardé |
+| idem | synthétique, fuite lente : détection, délai médian | 68 %, 630 s | 96 %, 330 s | gardé |
+| idem | synthétique, fausses alertes | 2,7 % | 4,5 % | coût, repris par la ligne suivante |
+| Tendance sur 4 pas | synthétique, fausses alertes (graine 0) | 4,5 % | 1,5 % | gardé |
+| idem | synthétique, type correct (graine 0) | 99,7 % | 81,0 % | coût accepté, signalé |
 | Plancher d'échelle | `re2ss` dev, détection | 3,3 % | 83,3 % | gardé |
 | idem | `re1ob` dev, détection | 40,0 % | 84,0 % | gardé |
 | 2000 itérations au lieu de 800 | synthétique dev, détection - fausses alertes | 0,917 | 0,963 | gardé (synthétique) |
 | idem | `re1ob` dev, détection - fausses alertes | 0,787 | 0,720 | annulé (RCAEval reste à 800) |
 | Tendance sur 2 pas au lieu de 4 | synthétique, fausses alertes | 1,5 % | 2,0 % | annulé |
 | Fenêtre de typage visible à 3 pas | synthétique, fausses alertes | 1,5 % | 3,0 % | annulé |
+
+La tendance ne raccourcit pas le délai des fuites lentes (330 s avec ou
+sans) ; ce gain vient de la seconde porte.
 
 Fuite mémoire lente, modèle livré : 76 % détectées et 630 s de délai médian
 au tour précédent ; valeurs actuelles dans le README.
