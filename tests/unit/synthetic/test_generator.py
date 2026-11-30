@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from ewat.synthetic import (
-    BENIGN_DRIFT,
     FAULT_TYPES,
+    HARMLESS_DRIFTS,
     SCENARIOS,
     SERVICES,
     call_graph_adjacency,
@@ -20,7 +20,7 @@ def test_shapes_and_phases(scenario):
     assert e.adjacency.shape == (T, len(SERVICES), len(SERVICES), 3)
     assert np.isfinite(e.signal).all()
     assert (e.phase[: e.drift_start] == "normal").all()
-    if scenario == BENIGN_DRIFT:
+    if scenario in HARMLESS_DRIFTS:
         assert e.fault_start is None and e.target is None
         assert set(e.phase) == {"normal", "drift"}
     else:
@@ -62,3 +62,16 @@ def test_call_graph_adjacency_shape():
     adj = call_graph_adjacency(e.signal)
     assert adj.shape == e.adjacency.shape
     assert np.isfinite(adj).all()
+
+
+def test_scenario_lists():
+    assert SCENARIOS == [*HARMLESS_DRIFTS, *FAULT_TYPES]
+    assert {"disk_pressure", "packet_loss"} <= set(FAULT_TYPES)
+    assert len(HARMLESS_DRIFTS) == 4
+
+
+@pytest.mark.parametrize("scenario", HARMLESS_DRIFTS)
+def test_harmless_drift_has_no_fault(scenario):
+    e = generate_episode(scenario, 2)
+    assert e.fault_start is None and "fault" not in set(e.phase)
+    assert e.drift_kind == scenario

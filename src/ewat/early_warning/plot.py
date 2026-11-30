@@ -15,7 +15,7 @@ from telemetry import feature_names as fn  # noqa: E402
 _PHASE_COLORS = {"normal": "#e8f5e9", "drift": "#fff8e1", "fault": "#ffebee"}
 _PHASE_LABELS = {
     "normal": "normal",
-    "drift": "harmless drift (traffic ramp)",
+    "drift": "harmless drift",
     "fault": "real fault",
 }
 
@@ -114,7 +114,7 @@ def plot_timeline(episode, run, out: str | Path, title: str | None = None) -> Pa
     ax2.legend(loc="upper left", fontsize=10, framealpha=0.9)
     fig.suptitle(
         title
-        or f"EWAT · synthetic episode `{episode.scenario}` seed {episode.seed} — "
+        or f"EWAT · synthetic episode `{episode.scenario}` seed {episode.seed}: "
         "harmless drift is absorbed, the fault raises a typed alert",
         fontsize=13,
         fontweight="bold",

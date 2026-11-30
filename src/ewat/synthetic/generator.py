@@ -7,14 +7,15 @@ Online Boutique services, plus a dynamic call-graph adjacency
 
 Each episode has up to three phases:
 
-1. ``normal``  — stationary load with AR(1) noise;
-2. ``drift``   — harmless traffic ramp (load × 1.4–2.2): CPU, network, queue
-   and disk rise on every service, latency barely moves, no errors;
-3. ``fault``   — one of :data:`FAULT_TYPES` injected on one random service
-   (never the load generator), on top of the drifted load.
+1. ``normal``: stationary load with AR(1) noise;
+2. ``drift``: one harmless change out of :data:`HARMLESS_DRIFTS`
+   (traffic ramp, diurnal load swing, rolling deploy, config change);
+3. ``fault``: one of :data:`FAULT_TYPES` injected on one random service
+   (never the load generator), on top of the drifted state.
 
-``drift_traffic_ramp`` episodes stop after phase 2: they contain no fault and
-must not raise an alert. Scenario names follow ``configs/collection.yaml``.
+``drift_*`` episodes stop after phase 2: they contain no fault and must not
+raise an alert. In a fault episode the preceding harmless drift is drawn at
+random among the four kinds.
 """
 
 from __future__ import annotations
@@ -44,13 +45,27 @@ CALL_GRAPH: list[tuple[str, str]] = [
 ]
 
 BENIGN_DRIFT = "drift_traffic_ramp"
+HARMLESS_DRIFTS: list[str] = [
+    BENIGN_DRIFT,
+    "drift_diurnal_load",
+    "drift_rolling_deploy",
+    "drift_config_change",
+]
 FAULT_TYPES: list[str] = [
     "fail_slow_latency",
     "intermittent_error",
     "cpu_starvation",
     "resource_leak",
+    "disk_pressure",
+    "packet_loss",
 ]
-SCENARIOS: list[str] = [BENIGN_DRIFT, *FAULT_TYPES]
+SCENARIOS: list[str] = [*HARMLESS_DRIFTS, *FAULT_TYPES]
+# Round-1 benchmark (one harmless drift, four fault types), kept reproducible.
+SCENARIOS_V1: list[str] = [BENIGN_DRIFT, *FAULT_TYPES[:4]]
+
+# RNG stream of each scenario (round-1 scenarios keep their round-1 stream)
+_SCENARIO_KEY = {s: i for i, s in enumerate(SCENARIOS_V1)}
+_SCENARIO_KEY.update({s: 10 + i for i, s in enumerate(SCENARIOS) if s not in SCENARIOS_V1})
 
 STEP_SECONDS = 30.0
 N_FEAT = fn.SIGNAL_DIM
@@ -64,8 +79,8 @@ _FRONTEND = _IDX["frontend"]
 class Episode:
     """One synthetic episode and its ground truth."""
 
-    signal: np.ndarray  # (T, N, 17) float32, raw units
-    adjacency: np.ndarray  # (T, N, N, 3) float32
+    signal: np.ndarray  # (T, N, F) float32, raw units
+    adjacency: np.ndarray | None  # (T, N, N, 3) float32; None = no call graph
     phase: np.ndarray  # (T,) str: normal | drift | fault
     scenario: str
     seed: int
@@ -73,10 +88,13 @@ class Episode:
     fault_start: int | None
     target: str | None
     params: dict = field(default_factory=dict)
+    drift_kind: str = "drift_traffic_ramp"  # harmless drift between drift_start and the fault
+    step_seconds: float = 30.0
+    source: str = "synthetic"
 
     @property
     def fault_type(self) -> str | None:
-        return None if self.scenario == BENIGN_DRIFT else self.scenario
+        return None if self.fault_start is None else self.scenario
 
     @property
     def T(self) -> int:  # noqa: N802
@@ -124,6 +142,51 @@ def _ramp(T: int, start: int, length: int) -> np.ndarray:
     return np.clip((t - start + 1) / max(length, 1), 0.0, 1.0)
 
 
+def _rolling_deploy(x: np.ndarray, rng: np.random.Generator, start: int) -> None:
+    """Pods restart one service after another, then run a slightly different build.
+
+    Per service: RAM falls to 55-70 % of its level and refills in 4 steps, CPU
+    is 1.5-2.5x for two steps (warm-up), latency 1.3-1.8x for one step. After
+    the restart CPU, RAM and latency settle within ±10 % of the old level.
+    """
+    T, n, _ = x.shape
+    gap = int(rng.integers(2, 4))
+    for rank, k in enumerate(rng.permutation(n)):
+        t0 = start + rank * gap
+        if t0 >= T:
+            break
+        after = (np.arange(T) >= t0).astype(np.float64)
+        refill = np.clip((np.arange(T) - t0) / 4.0, 0.0, 1.0)
+        ram_new = float(rng.uniform(0.9, 1.1))
+        ram_drop = float(rng.uniform(0.55, 0.70))
+        x[:, k, fn.M_RAM_UTIL] *= 1.0 + after * ((ram_drop + (ram_new - ram_drop) * refill) - 1.0)
+        warm = ((np.arange(T) >= t0) & (np.arange(T) < t0 + 2)).astype(np.float64)
+        x[:, k, fn.M_CPU_UTIL] *= 1.0 + warm * float(rng.uniform(0.5, 1.5))
+        x[:, k, fn.M_CPU_UTIL] *= 1.0 + after * float(rng.uniform(-0.1, 0.1))
+        blip = (np.arange(T) == t0).astype(np.float64) * float(rng.uniform(0.3, 0.8))
+        settle = after * float(rng.uniform(-0.1, 0.1))
+        for j in (fn.M_LATENCY_P99, fn.T_SPAN_DUR_P99):
+            x[:, k, j] *= 1.0 + blip + settle
+
+
+def _config_change(x: np.ndarray, rng: np.random.Generator, start: int) -> None:
+    """A setting changes on 1-3 services: level shift, no transient.
+
+    RAM ±10-25 % (cache or heap size), CPU ±10-20 %, queue depth ±20-40 %
+    (pool size), warning log rate ±30-60 % (log level).
+    """
+    T, n, _ = x.shape
+    after = (np.arange(T) >= start).astype(np.float64)
+    for k in rng.choice(n, size=int(rng.integers(1, 4)), replace=False):
+        for j, lo, hi in (
+            (fn.M_RAM_UTIL, 0.10, 0.25),
+            (fn.M_CPU_UTIL, 0.10, 0.20),
+            (fn.M_QUEUE_DEPTH, 0.20, 0.40),
+            (fn.L_WARN_RATE, 0.30, 0.60),
+        ):
+            x[:, k, j] *= 1.0 + after * float(rng.uniform(lo, hi)) * float(rng.choice([-1.0, 1.0]))
+
+
 def _adjacency(x: np.ndarray, base: np.ndarray) -> np.ndarray:
     """Dynamic call-graph adjacency from the generated metrics."""
     T, n, _ = x.shape
@@ -148,6 +211,7 @@ def generate_episode(
     n_drift: int | None = None,
     n_fault: int = 30,
     noise: float = 0.05,
+    drift_kind: str | None = None,
 ) -> Episode:
     """Generate one episode.
 
@@ -166,10 +230,21 @@ def generate_episode(
         ``drift_traffic_ramp`` episodes so every episode has the same shape).
     noise:
         Relative standard deviation of the AR(1) measurement noise.
+    drift_kind:
+        Harmless drift of phase 2. ``None`` draws one at random for fault
+        episodes; ``drift_*`` scenarios always use their own kind.
     """
     if scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario {scenario!r}; expected one of {SCENARIOS}")
-    rng = np.random.default_rng([seed, SCENARIOS.index(scenario)])
+    rng = np.random.default_rng([seed, _SCENARIO_KEY[scenario]])
+    has_fault = scenario not in HARMLESS_DRIFTS
+    if not has_fault:
+        drift_kind = scenario
+    elif drift_kind is None:
+        pick = np.random.default_rng([seed, _SCENARIO_KEY[scenario], 1])
+        drift_kind = HARMLESS_DRIFTS[int(pick.integers(len(HARMLESS_DRIFTS)))]
+    elif drift_kind not in HARMLESS_DRIFTS:
+        raise ValueError(f"unknown drift_kind {drift_kind!r}; expected one of {HARMLESS_DRIFTS}")
     n_normal = int(rng.integers(35, 46)) if n_normal is None else n_normal
     n_drift = int(rng.integers(30, 41)) if n_drift is None else n_drift
     T = n_normal + n_drift + n_fault
@@ -180,10 +255,25 @@ def generate_episode(
     base = _baseline(rng)
     x = np.broadcast_to(base, (T, n, N_FEAT)).copy()
 
-    # ---- Phase 2: harmless traffic ramp (all services) -------------------
+    # ---- Phase 2: harmless drift -----------------------------------------
+    # The ramp parameters are always drawn so that a given (scenario, seed)
+    # keeps the same baseline and fault parameters whatever the drift kind.
     load_gain = float(rng.uniform(1.4, 2.2))
     ramp_len = int(rng.integers(4, 9))
-    load = 1.0 + (load_gain - 1.0) * _ramp(T, drift_start, ramp_len)  # (T,)
+    drng = np.random.default_rng([seed, _SCENARIO_KEY[scenario], 2])
+    load = np.ones(T)
+    if drift_kind == BENIGN_DRIFT:
+        load = 1.0 + (load_gain - 1.0) * _ramp(T, drift_start, ramp_len)
+    elif drift_kind == "drift_diurnal_load":
+        # slow swing of the load, up or down, over the whole drift phase
+        amp = float(drng.uniform(0.3, 0.6)) * float(drng.choice([-1.0, 1.0]))
+        period = float(drng.uniform(1.5, 3.0)) * n_drift
+        tt = np.clip(np.arange(T) - drift_start + 1, 0, None)
+        load = 1.0 + amp * np.sin(np.pi * tt / period) ** 2
+    elif drift_kind == "drift_rolling_deploy":
+        _rolling_deploy(x, drng, drift_start)
+    elif drift_kind == "drift_config_change":
+        _config_change(x, drng, drift_start)
     L = load[:, None]
     x[..., fn.M_CPU_UTIL] *= L**0.8
     x[..., fn.M_NET_SAT] *= L
@@ -194,9 +284,10 @@ def generate_episode(
     x[..., fn.T_SPAN_DUR_P99] *= 1.0 + 0.05 * (L - 1.0)
 
     # ---- Phase 3: fault on one service ------------------------------------
-    params: dict = {"load_gain": load_gain, "ramp_len": ramp_len}
+    params: dict = {"drift_kind": drift_kind}
+    if drift_kind == BENIGN_DRIFT:
+        params.update(load_gain=load_gain, ramp_len=ramp_len)
     target: str | None = None
-    has_fault = scenario != BENIGN_DRIFT
     if has_fault:
         candidates = [i for i in range(n) if i != _LOADGEN]
         k = int(rng.choice(candidates))
@@ -244,6 +335,27 @@ def generate_episode(
             x[:, k, fn.M_CPU_UTIL] *= 1.0 + 0.4 * pressure
             x[:, k, fn.M_LATENCY_P99] *= 1.0 + 0.6 * pressure
             params["leak_per_step"] = slope
+        elif scenario == "disk_pressure":
+            d = float(rng.uniform(3.0, 6.0))
+            x[:, k, fn.M_DISK_IO] *= 1.0 + (d - 1.0) * onset
+            lat = float(rng.uniform(1.3, 1.8))
+            x[:, k, fn.M_LATENCY_P99] *= 1.0 + (lat - 1.0) * onset
+            x[:, k, fn.T_SPAN_DUR_P99] *= 1.0 + (lat - 1.0) * onset
+            x[:, k, fn.M_QUEUE_DEPTH] *= 1.0 + 0.5 * onset
+            x[:, k, fn.T_LATENCY_CV] += 0.10 * onset
+            params["disk_factor"] = d
+        elif scenario == "packet_loss":
+            loss = float(rng.uniform(0.05, 0.15))
+            x[:, k, fn.T_RETRY_RATE] += loss * onset
+            x[:, k, fn.M_NET_SAT] *= 1.0 - 2.0 * loss * onset
+            lat = float(rng.uniform(1.5, 2.5))
+            x[:, k, fn.M_LATENCY_P99] *= 1.0 + (lat - 1.0) * onset
+            x[:, k, fn.T_SPAN_DUR_P99] *= 1.0 + (lat - 1.0) * onset
+            x[:, k, fn.T_LATENCY_CV] += 0.40 * onset
+            x[:, k, fn.M_ERROR_RATE] += 0.2 * loss * onset
+            if up is not None:
+                x[:, up, fn.T_RETRY_RATE] += 0.3 * loss * onset
+            params["loss_rate"] = loss
 
     # ---- Measurement noise (multiplicative AR(1)) -------------------------
     x *= 1.0 + noise * _ar1_noise(rng, x.shape)
@@ -265,6 +377,7 @@ def generate_episode(
         fault_start=fault_start if has_fault else None,
         target=target,
         params=params,
+        drift_kind=drift_kind,
     )
 
 
