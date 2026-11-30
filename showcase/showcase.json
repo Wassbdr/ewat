@@ -87,7 +87,7 @@
   "limits": [
     "RCAEval has no labelled harmless change: the harmless-drift episodes are constructed from its normal periods (load swing, rolling deploy, config change), so the false-alarm rate holds for these transforms, not for real deploys.",
     "ewat is not first on every measure: on RCAEval ADWIN detects more faults (93.8 % vs 87.2 %, with 27.1 % false alarms) and N-Sigma and BARO alert 10 s earlier (detecting 48 % of faults); on the synthetic set Merlion's AutoEncoder has fewer false alarms (0.8 % vs 2.0 %) while detecting 24.6 % of faults.",
-    "Fault typing is weak on RCAEval: 71.5 % of detected faults get the right type (45 % on the RE2 groups); on the synthetic set the shipped model confuses cpu_starvation and disk_pressure (79.4 % overall).",
+    "Fault typing is weak on RCAEval: 71.5 % of detected faults get the right type (45 % on re2ss and re2tt); on the synthetic set the shipped model confuses cpu_starvation and disk_pressure (79.4 % overall).",
     "ewat is supervised: it needs examples of each fault and each harmless drift, and one model per system. The demo API expects 6 services × 17 features."
   ],
   "role": "Sole developer. Built during my ML research internship at Devoteam (AIOps), where it is used internally.",

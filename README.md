@@ -411,7 +411,7 @@ Limites détaillées, causes et pistes : [`docs/limitations.md`](docs/limitation
 
 - Sur RCAEval, les dérives sans gravité sont construites à partir des périodes normales ; le taux de fausses alertes vaut pour ces transformations, pas pour des déploiements réels.
 - ewat n'est pas premier sur chaque mesure : ADWIN détecte plus de pannes sur RCAEval, N-Sigma et BARO alertent 10 s plus tôt, l'auto-encodeur de Merlion a moins de fausses alertes sur le jeu synthétique.
-- Le typage est faible sur RCAEval (71,5 % des pannes détectées, 45 % sur RE2) et le modèle synthétique livré confond `cpu_starvation` et `disk_pressure`.
+- Le typage est faible sur RCAEval (71,5 % des pannes détectées, 45 % sur `re2ss` et `re2tt`) et le modèle synthétique livré confond `cpu_starvation` et `disk_pressure`.
 - Les fuites lentes restent les pannes synthétiques les plus tardives (médiane 315 s).
 - ewat est supervisé : il lui faut des exemples de chaque panne et de chaque dérive, et un modèle par système. L'API de démonstration attend 6 services et 17 features.
 - Hors périmètre de cette version : transfert entre systèmes, second jeu public (Nezha écarté, voir [`docs/benchmark.md`](docs/benchmark.md)), publication sur PyPI.

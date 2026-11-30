@@ -144,7 +144,7 @@ au tour précédent ; valeurs actuelles dans le README.
 ## Limites
 
 - Les dérives sans gravité de RCAEval sont construites.
-- Le typage sur RCAEval est faible : 71,5 % des pannes détectées reçoivent le bon type (45 % sur les groupes RE2, entraînés sur une seule répétition par panne).
+- Le typage sur RCAEval est faible : 71,5 % des pannes détectées reçoivent le bon type (45 % sur `re2ss` et `re2tt`, entraînés sur une seule répétition par panne).
 - `loss` (perte de paquets) est la panne RCAEval la moins détectée : 65 %.
 - ewat est supervisé : il lui faut des exemples de chaque panne et de chaque
   dérive ; les références non supervisées n'en ont pas besoin.
