@@ -47,3 +47,15 @@ jobs:
         run: |
           ewat demo --plot /tmp/poster.png
           ewat benchmark --episodes 3
+
+      - name: Package build and metadata check
+        run: |
+          python -m build
+          python -m twine check dist/*
+
+      - name: Core install without extras
+        run: |
+          python -m venv /tmp/core
+          /tmp/core/bin/pip install dist/*.whl --extra-index-url https://download.pytorch.org/whl/cpu
+          /tmp/core/bin/ewat --help
+          /tmp/core/bin/ewat export-prometheus --print-example

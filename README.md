@@ -1,45 +1,72 @@
 # EWAT : Early Warning and Anomaly Typing
 
-**Alerte précoce pour microservices, pour les équipes SRE et plateforme : EWAT distingue un drift inoffensif (montée de charge) d'une vraie panne, puis nomme le type de panne, à partir de métriques et d'un graphe d'appels.**
+**Alerte précoce pour microservices, pour les équipes SRE et plateforme : EWAT distingue une dérive sans gravité (montée de charge, déploiement, changement de configuration) d'une vraie panne, puis nomme le type de panne, à partir de métriques et d'un graphe d'appels.**
 
 ![Démo terminal : un épisode synthétique traité en direct, puis la chronologie](showcase/demo.gif)
 
 ```bash
 git clone https://github.com/Wassbdr/ewat && cd ewat
 pip install ".[serve]" --extra-index-url https://download.pytorch.org/whl/cpu   # Python ≥ 3.11, CPU
-ewat demo --plot poster.png   # ≈ 20 s : entraîne sur données synthétiques, traite un épisode
+ewat demo --plot poster.png   # premier appel : entraîne sur données synthétiques (environ 5 min), puis traite un épisode
 ```
 
 ## Résultats clés
 
-**Mesurés dans ce dépôt, données synthétiques** : `ewat benchmark --episodes 50` (ou `bash showcase/make_showcase.sh`).
-Setup : générateur `ewat.synthetic`, 250 épisodes (5 scénarios × 50, graines d'évaluation 0-49, graines d'entraînement 10000-10029), 6 services × 17 features, pas de 30 s, Intel Xeon 8 threads, CPU seul, sans GPU.
+**Mesurés dans ce dépôt, sur partition held-out** : `ewat data rcaeval && ewat compare --suite all --seeds 0 1 2` (environ 1 h sur 8 threads CPU, sans GPU). Chaque méthode est ajustée sur les épisodes d'entraînement, son seuil est choisi sur les épisodes dev, puis les épisodes held-out sont évalués une seule fois. Intervalles : bootstrap à 95 % sur les épisodes, 3 graines. Protocole, références et limites : [`docs/benchmark.md`](docs/benchmark.md).
 
-| Mesure | Valeur |
-|---|---|
-| Fausses alertes sur drift inoffensif (rampe de trafic ×1.4-2.2) | **0 %** (0/50) ; MMD seul sans typage : 100 % |
-| Pannes détectées (4 types, 200 épisodes) | **90 %** (180/200) |
-| Type de panne correct (pannes détectées) | **100 %** (180/180) |
-| Délai de détection médian / p90 | **150 s** / 663 s |
-| Latence par pas (MMD + typage), p50 / p95 | **0,18 ms** / 1,5 ms |
+**Données publiques, RCAEval RE1 + RE2** (Online Boutique, Sock Shop, Train Ticket ; 240 pannes injectées mesurées, 720 épisodes de dérive sans gravité **construits** à partir des périodes normales du jeu : charge diurne, déploiement progressif, changement de configuration) :
+
+| Méthode | Fausses alertes sur dérive sans gravité | Pannes détectées | Délai médian | Délai p90 |
+|---|---|---|---|---|
+| **ewat** | 1,4 % [0,7 ; 2,2] | 87,2 % [83,1 ; 91,0] | 50 s [50 ; 50] | 100 s [80 ; 110] |
+| MMD seul | 44,8 % [41,6 ; 48,2] | 73,9 % [69,3 ; 78,6] | 100 s [100 ; 110] | 270 s [240 ; 320] |
+| KS | 22,2 % [19,2 ; 25,4] | 17,1 % [12,5 ; 22,1] | 100 s [70 ; 110] | 230 s [130 ; 320] |
+| ADWIN (river) | 27,1 % [23,9 ; 30,4] | 93,8 % [90,4 ; 96,7] | 220 s [205 ; 230] | 350 s [330 ; 380] |
+| IForest (PyOD) | 42,4 % [39,4 ; 45,5] | 46,7 % [40,8 ; 52,1] | 80 s [70 ; 90] | 310 s [250 ; 360] |
+| ECOD (PyOD) | 47,5 % [43,9 ; 51,1] | 50,0 % [43,7 ; 56,2] | 90 s [80 ; 110] | 331 s [292 ; 430] |
+| COPOD (PyOD) | 56,8 % [53,5 ; 60,3] | 62,5 % [55,8 ; 68,8] | 80 s [70 ; 100] | 382 s [270 ; 450] |
+| CUSUM | 5,1 % [3,6 ; 6,7] | 84,2 % [79,6 ; 88,8] | 290 s [270 ; 320] | 560 s [520 ; 610] |
+| N-Sigma (RCAEval) | 13,5 % [11,0 ; 16,0] | 47,9 % [41,2 ; 54,2] | 40 s [40 ; 50] | 110 s [90 ; 160] |
+| BARO (RCAEval) | 15,7 % [13,1 ; 18,5] | 47,1 % [40,8 ; 53,3] | 40 s [40 ; 50] | 130 s [90 ; 170] |
+| AutoEncoder (Merlion) | 21,5 % [18,6 ; 24,3] | 40,4 % [34,4 ; 46,4] | 50 s [50 ; 60] | 90 s [80 ; 110] |
+
+**Données synthétiques** (générateur `ewat.synthetic`, 4 dérives sans gravité et 6 pannes, 300 + 200 épisodes, graines 0-49) :
+
+| Méthode | Fausses alertes sur dérive sans gravité | Pannes détectées | Délai médian | Délai p90 |
+|---|---|---|---|---|
+| **ewat** | 2,0 % [0,8 ; 3,3] | 98,0 % [96,4 ; 99,2] | 90 s [90 ; 90] | 300 s [240 ; 330] |
+| MMD seul | 10,0 % [7,8 ; 12,2] | 10,6 % [8,8 ; 12,2] | 210 s [180 ; 300] | 588 s [483 ; 765] |
+| KS | 7,0 % [3,5 ; 11,0] | 12,7 % [9,0 ; 16,3] | 255 s [210 ; 405] | 570 s [480 ; 630] |
+| ADWIN (river) | 27,0 % [21,0 ; 33,5] | 82,7 % [78,3 ; 87,0] | 660 s [630 ; 690] | 840 s [810 ; 840] |
+| IForest (PyOD) | 3,5 % [1,8 ; 5,3] | 9,9 % [7,8 ; 12,1] | 270 s [210 ; 420] | 666 s [537 ; 744] |
+| ECOD (PyOD) | 6,5 % [3,5 ; 10,0] | 17,7 % [13,3 ; 22,0] | 180 s [150 ; 240] | 390 s [330 ; 480] |
+| COPOD (PyOD) | 8,0 % [4,5 ; 12,0] | 25,3 % [20,3 ; 30,3] | 150 s [150 ; 180] | 510 s [330 ; 630] |
+| CUSUM | 53,5 % [46,5 ; 60,0] | 84,0 % [79,3 ; 88,0] | 510 s [480 ; 540] | 810 s [780 ; 840] |
+| N-Sigma (RCAEval) | 3,5 % [1,5 ; 6,0] | 80,7 % [76,3 ; 85,0] | 90 s [60 ; 90] | 180 s [150 ; 360] |
+| BARO (RCAEval) | 12,5 % [8,0 ; 17,0] | 73,7 % [68,7 ; 78,3] | 90 s [60 ; 90] | 180 s [150 ; 480] |
+| AutoEncoder (Merlion) | 0,8 % [0,0 ; 2,2] | 24,6 % [19,8 ; 29,2] | 120 s [120 ; 150] | 180 s [150 ; 540] |
+
+Lecture : ewat a le taux de fausses alertes le plus bas sur RCAEval. Aucune référence ne fait au moins aussi bien sur les trois mesures à la fois, mais ewat n'est pas premier partout : ADWIN détecte plus de pannes sur RCAEval (93,8 % contre 87,2 %, avec 27,1 % de fausses alertes), N-Sigma et BARO alertent 10 s plus tôt (en détectant 48 % des pannes), et sur le jeu synthétique l'auto-encodeur de Merlion a moins de fausses alertes (0,8 % contre 2,0 %, intervalles qui se recouvrent) en détectant 24,6 % des pannes.
+
+Modèle synthétique livré (`ewat benchmark --episodes 50`, 500 épisodes) :
 
 | Panne injectée | Détectée | Type correct | Délai médian |
 |---|---|---|---|
-| `fail_slow_latency` (latence ×2,5-5 sur un service) | 96 % | 100 % | 120 s |
-| `intermittent_error` | 100 % | 100 % | 120 s |
-| `cpu_starvation` | 88 % | 100 % | 150 s |
-| `resource_leak` (fuite mémoire lente) | 76 % | 100 % | 630 s |
+| `fail_slow_latency` (latence ×2,5-5 sur un service) | 92 % | 100 % | 90 s |
+| `intermittent_error` (rafales d'erreurs) | 98 % | 100 % | 90 s |
+| `cpu_starvation` (CPU saturé) | 94 % | 28 % | 90 s |
+| `resource_leak` (fuite mémoire lente) | 96 % | 100 % | 315 s |
+| `disk_pressure` (disque saturé) | 100 % | 50 % | 90 s |
+| `packet_loss` (perte de paquets) | 94 % | 100 % | 90 s |
 
-Ces chiffres valent pour un générateur synthétique dont les pannes sont nettes : ils montrent que la chaîne complète fonctionne et ce qu'elle mesure, pas sa performance en production. Détail par épisode : [`showcase/results/benchmark.json`](showcase/results/benchmark.json).
-
-Les résultats obtenus sur le cluster Kubernetes interne du stage ne peuvent pas être rejoués ici (données non publiques) : ils sont dans [`docs/historical_results.md`](docs/historical_results.md).
+Fuite mémoire lente : 96 % détectées, délai médian 315 s (tour précédent : 76 %, 630 s). Type correct sur l'ensemble : 79,4 % ; `cpu_starvation` et `disk_pressure` sont confondus par ce modèle (le typage dépend de la graine : 93,4 % en moyenne sur 3 graines). Latence par pas, p50 / p95 : 0,37 ms / 2,6 ms. Détail : [`showcase/results/`](showcase/results/).
 
 ## Comment ça marche
 
 ```mermaid
 flowchart LR
-    S["métriques S(t)<br/>6 services × 17"] --> Z["z-score médiane/MAD<br/>vs fenêtre de référence"]
-    A["graphe d'appels A(t)"] --> E
+    S["métriques S(t)<br/>services × métriques"] --> Z["z-score médiane/MAD<br/>vs fenêtre de référence"]
+    A["graphe d'appels A(t)<br/>(facultatif)"] --> E
     Z --> M{"MMD² (RFF)<br/>W_ref vs W_cur ≥ ε ?"}
     M -- non --> N["normal"]
     M -- oui --> E["STGCN + projection siamoise<br/>+ Mahalanobis"]
@@ -48,8 +75,9 @@ flowchart LR
 ```
 
 1. **Porte de drift** : MMD² entre la fenêtre de référence et les 5 derniers pas, estimé avec des features de Fourier aléatoires (O(n) au lieu de O(n²)) ; ε est le quantile 99,5 % du MMD² en régime normal.
-2. **Typage** : un encodeur spatio-temporel (STGCN) et une tête siamoise projettent la fenêtre ; un classifieur de Mahalanobis donne la classe parmi `normal`, `drift_traffic_ramp` et les 4 pannes.
-3. **Look-through** : un drift typé inoffensif pendant 6 pas remplace la référence et ne lève pas d'alerte ; une panne confirmée 2 pas de suite lève une alerte typée.
+2. **Typage** : un encodeur spatio-temporel (STGCN) et une tête siamoise projettent la fenêtre ; un classifieur de Mahalanobis donne la classe parmi `normal`, les dérives sans gravité et les pannes. L'entrée contient les valeurs normalisées et leur tendance sur 4 pas, ce qui fait ressortir les pannes lentes (fuite mémoire).
+3. **Seconde porte** : un écart moyen entre les 3 derniers pas et la référence ouvre aussi le typage, pour les changements trop lents pour le MMD. Un plancher d'échelle appris sur les phases normales évite qu'une métrique plate (compteur d'erreurs à zéro) produise un écart énorme.
+4. **Look-through** : une dérive typée sans gravité pendant 6 pas remplace la référence et ne lève pas d'alerte ; une panne confirmée 2 ou 3 pas de suite (réglé sur dev) lève une alerte typée.
 
 Chaque composant vient de `src/ewat/` (`drift/`, `encoder/`, `typing/`, `openset/`) ; `src/ewat/early_warning/` les assemble.
 
@@ -65,6 +93,19 @@ curl -s localhost:8000/predict -H 'content-type: application/json' \
 ```
 
 Réponse de `/predict` (et de `ewat predict`) : `drift_score`, `threshold`, `drift`, `regime`, `alert`, `fault_type`, `probability`, `latency_ms`. Le modèle est entraîné au premier appel sur données synthétiques et mis en cache (`~/.cache/ewat/synthetic.pt`, variable `EWAT_MODEL`). Les fenêtres doivent suivre le schéma des 6 services et 17 features de [`src/telemetry/feature_names.py`](src/telemetry/feature_names.py).
+
+Comparaison publique et vos propres métriques :
+
+```bash
+pip install ".[bench]" --extra-index-url https://download.pytorch.org/whl/cpu
+ewat data rcaeval                                  # télécharge RCAEval RE1/RE2 (4,5 Go), vérifie MD5 et SHA-256
+ewat compare --suite all --seeds 0 1 2 --out compare.json
+ewat export-prometheus --print-example > queries.json   # puis voir le tutoriel
+ewat --model my_model.pt fit --normal normal.npz
+ewat --model my_model.pt replay recent.npz
+```
+
+Tutoriel Prometheus : [`docs/tutorial_prometheus.md`](docs/tutorial_prometheus.md). Extras : `serve` (API), `bench` (références), `merlion` (référence Merlion, numpy < 2, environnement séparé), `research` (code du stage), `dev`. L'installation de base ne demande que numpy, torch et matplotlib.
 
 `bash showcase/make_showcase.sh` reconstruit les résultats, [`showcase/poster.png`](showcase/poster.png) et la démo (vhs, ttyd, ffmpeg).
 
@@ -368,8 +409,9 @@ Retest H2 post-collecte : `bash scripts/dev/run_v4_retest.sh` (nécessite `data/
 
 Limites détaillées, causes et pistes : [`docs/limitations.md`](docs/limitations.md).
 
-- Les résultats synthétiques ne remplacent pas une validation sur cluster : les pannes générées sont nettes et les classes sont connues à l'entraînement.
-- Les fuites lentes (`resource_leak`) sont détectées tard (médiane 630 s) et 24 % ne le sont pas pendant les 15 min de panne : elles ressemblent à un drift.
-- Le modèle de démonstration est entraîné uniquement sur le générateur synthétique ; l'API attend 6 services et 17 features.
-- Hors périmètre de cette version : transfert entre clusters, réentraînement sur données réelles, nouveaux modèles.
-- Prochaines étapes : rejouer le benchmark sur un dataset public d'incidents microservices, ajouter des drifts inoffensifs supplémentaires (déploiement progressif, changement de config), mesurer la solidité aux features manquantes.
+- Sur RCAEval, les dérives sans gravité sont construites à partir des périodes normales ; le taux de fausses alertes vaut pour ces transformations, pas pour des déploiements réels.
+- ewat n'est pas premier sur chaque mesure : ADWIN détecte plus de pannes sur RCAEval, N-Sigma et BARO alertent 10 s plus tôt, l'auto-encodeur de Merlion a moins de fausses alertes sur le jeu synthétique.
+- Le typage est faible sur RCAEval (71,5 % des pannes détectées, 45 % sur RE2) et le modèle synthétique livré confond `cpu_starvation` et `disk_pressure`.
+- Les fuites lentes restent les pannes synthétiques les plus tardives (médiane 315 s).
+- ewat est supervisé : il lui faut des exemples de chaque panne et de chaque dérive, et un modèle par système. L'API de démonstration attend 6 services et 17 features.
+- Hors périmètre de cette version : transfert entre systèmes, second jeu public (Nezha écarté, voir [`docs/benchmark.md`](docs/benchmark.md)), publication sur PyPI.
