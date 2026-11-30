@@ -7,6 +7,7 @@ generator so the demo and the benchmark can be rebuilt from a clean clone.
 from ewat.synthetic.generator import (
     BENIGN_DRIFT,
     FAULT_TYPES,
+    HARMLESS_DRIFTS,
     SCENARIOS,
     SERVICES,
     Episode,
@@ -17,6 +18,7 @@ from ewat.synthetic.generator import (
 __all__ = [
     "BENIGN_DRIFT",
     "FAULT_TYPES",
+    "HARMLESS_DRIFTS",
     "SCENARIOS",
     "SERVICES",
     "call_graph_adjacency",
