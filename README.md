@@ -1,295 +1,71 @@
-# EWAT: Early Warning and Anomaly Typing
+# EWAT : Early Warning and Anomaly Typing
 
-Stage de recherche Devoteam, Wassim Badraoui
+**Alerte précoce pour microservices Kubernetes : EWAT sépare une dérive sans gravité (montée de charge, déploiement progressif, changement de configuration) d'une vraie dégradation, puis nomme le type de panne avant l'incident, à partir des métriques et du graphe d'appels.**
 
-Détection précoce et typage automatique des anomalies dans les architectures
-microservices Kubernetes. Projet de recherche : séparer explicitement drift
-bénin et anomalie réelle avant d'apprendre une ontologie empirique des types
-de pannes.
+![Démo terminal : un épisode synthétique traité en direct, puis la chronologie](showcase/demo.gif)
 
-EWAT n'est pas du RCA : le RCA est post-mortem (Où, Pourquoi), EWAT est de
-l'early warning (Quoi, Dans combien de temps, avant la panne).
+Contrairement à l'analyse de cause racine post-panne (assurée par le dépôt compagnon [`matrix_simple`](https://github.com/Wassbdr/matrix_simple)), EWAT agit **en amont** (*quoi* et *avant la panne*) pour éviter la fatigue d'alerte lors des déploiements et variations de trafic.
 
-> **Vous reprenez le projet ?** Commencez par [`HANDOVER.md`](HANDOVER.md) —
-> installation, trois parcours possibles, ce dont vous n'héritez pas, et les
-> pièges à connaître. Index de la documentation : [`docs/README.md`](docs/README.md).
-
-## Installation
-
-Python **≥ 3.11**. `pyproject.toml` est l'unique source des dépendances.
+## Démarrage rapide
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-make dev              # pip install -e ".[dev]"
-make test             # 773 tests (770 unitaires + 3 d'intégration)
-make lint
+git clone https://github.com/Wassbdr/ewat && cd ewat
+pip install ".[serve]" --extra-index-url https://download.pytorch.org/whl/cpu   # Python >= 3.11, CPU
+ewat demo --plot poster.png   # premier appel : entraîne sur données synthétiques (~5 min), puis traite un épisode
 ```
 
-Après `pip install -e .`, les paquets `ewat`, `telemetry`, `graph` et `utils`
-sont importables : **`PYTHONPATH=src` n'est pas nécessaire** et les commandes de
-ce README s'exécutent depuis la racine. Seul le code de `v5/` fait exception —
-il s'exécute depuis `v5/` avec `PYTHONPATH=../src`, parce qu'il importe `src/`
-en dehors du paquet installé.
+## Résultats mesurés sur partitions held-out
 
-`make help` liste les autres cibles (`pipeline`, `figures`, `validate`, `clean`).
-Architecture du code : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-Conventions et invariants : [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Régénérables via `ewat data rcaeval && ewat compare --suite all --seeds 0 1 2` (~1 h sur 8 threads CPU, sans GPU). Chaque détecteur est ajusté sur l'entraînement, son seuil est calibré sur `dev`, et la partition `held-out` est évaluée une seule fois (intervalles bootstrap à 95 % sur 3 graines ; protocole complet dans [`docs/benchmark.md`](docs/benchmark.md)).
 
-## Cluster
+### 1. Données publiques RCAEval `RE1 + RE2` (Online Boutique, Sock Shop, Train Ticket)
 
-- Kubernetes (RKE2), 9 nœuds
-- Observabilité : Prometheus + Grafana + OTel Collector + Jaeger + Loki
-- Accès : namespace-admin sur `ewat`
+240 pannes injectées mesurées et 720 épisodes de dérive bénigne construits à partir des périodes normales (charge diurne, déploiement progressif, changement de configuration) :
 
-## Hypothèses
+| Méthode | Fausses alertes (dérive bénigne) | Pannes détectées | Délai médian | Délai p90 |
+|---|---:|---:|---:|---:|
+| **ewat** | **1,4 % [0,7 ; 2,2]** | **87,2 % [83,1 ; 91,0]** | **50 s [50 ; 50]** | **100 s [80 ; 110]** |
+| CUSUM | 5,1 % [3,6 ; 6,7] | 84,2 % [79,6 ; 88,8] | 290 s [270 ; 320] | 560 s [520 ; 610] |
+| N-Sigma (RCAEval) | 13,5 % [11,0 ; 16,0] | 47,9 % [41,2 ; 54,2] | 40 s [40 ; 50] | 110 s [90 ; 160] |
+| BARO (RCAEval) | 15,7 % [13,1 ; 18,5] | 47,1 % [40,8 ; 53,3] | 40 s [40 ; 50] | 130 s [90 ; 170] |
+| AutoEncoder (Merlion) | 21,5 % [18,6 ; 24,3] | 40,4 % [34,4 ; 46,4] | 50 s [50 ; 60] | 90 s [80 ; 110] |
+| ADWIN (river) | 27,1 % [23,9 ; 30,4] | 93,8 % [90,4 ; 96,7] | 220 s [205 ; 230] | 350 s [330 ; 380] |
+| MMD seul | 44,8 % [41,6 ; 48,2] | 73,9 % [69,3 ; 78,6] | 100 s [100 ; 110] | 270 s [240 ; 320] |
 
-- **H1** Structurabilité : silhouette > 0.3 en held-out
-- **H2** Séparabilité : réduction FPR significative (p < 0.05) grâce à la séparation drift/anomalie
-- **H3** Prédictibilité : AUROC typé > baseline générique
+*(Table complète incluant KS, IForest, ECOD, COPOD et les 500 épisodes synthétiques `ewat.synthetic` où `ewat` atteint 2,0 % de fausses alertes et 98,0 % de détection : [`docs/benchmark.md`](docs/benchmark.md) et [`showcase/results/`](showcase/results/).)*
 
-## Services canoniques (|V| = 6)
+**Lecture nuancée :** aucune référence n'égale `ewat` sur les trois axes simultanément, mais `ewat` n'est pas premier sur chaque métrique isolée (ADWIN détecte 93,8 % des pannes au prix de 27,1 % de fausses alertes ; N-Sigma et BARO alertent 10 s plus tôt mais manquent plus de la moitié des pannes). Sur le modèle synthétique livré (`ewat benchmark --episodes 50`), les fuites mémoire lentes sont détectées à 96 % (délai médian 315 s) et la latence d'inférence par pas est de **0,37 ms p50 / 2,6 ms p95**.
 
-Scope réduit aux services effectivement observables sur les 3 modalités
-(Prometheus + Jaeger + Loki) du cluster :
-`frontend`, `recommendation`, `cart`, `ad`, `product-catalog`, `load-generator`.
+## Fonctionnement
 
-## Pipeline dataset: Record → Build → Assemble
-
-> **Pour collecter un dataset, commencer par [`docs/COLLECTE.md`](docs/COLLECTE.md)** —
-> point d'entrée unique : prérequis, trois phases, provenance des 18 features,
-> catalogue des scénarios, pièges connus, et marche à suivre pour une nouvelle
-> campagne. Le présent README décrit le pipeline tel qu'il était en v4 (6 services,
-> 17 features) ; la collecte courante est v5 / Train Ticket, 41 services.
-
-Le pipeline de construction du dataset est découplé en trois phases
-indépendantes et rejouables. Une phase ne dépend jamais de la suivante, et
-seule la phase 1 touche au cluster.
-
-```
-┌──────────────┐     ┌──────────────────┐     ┌──────────────────┐
-│  Phase 1     │     │  Phase 2         │     │  Phase 3         │
-│  record      │ --> │  build_features  │ --> │  assemble_dataset│
-│  (online)    │     │  (offline)       │     │  (offline)       │
-└──────────────┘     └──────────────────┘     └──────────────────┘
- data/raw/<ep>      data/features/<set>       data/datasets/<name>
+```mermaid
+flowchart LR
+    S["Métriques S(t)<br/>services x métriques"] --> Z["Z-score médiane/MAD<br/>vs fenêtre de référence"]
+    A["Graphe d'appels A(t)<br/>(facultatif)"] --> E
+    Z --> M{"Porte MMD² (RFF)<br/>ou écart lent >= seuil ?"}
+    M -- non --> N["Régime normal"]
+    M -- oui --> E["STGCN + projection siamoise<br/>+ classifieur de Mahalanobis"]
+    E -- "dérive bénigne (6 pas)" --> R["Mise à jour W_ref<br/>(look-through, 0 alerte)"]
+    E -- "panne confirmée" --> AL["Alerte typée"]
 ```
 
-### Phase 1: record
+1. **Double porte de dérive (`src/ewat/drift/`)** : test deux-échantillons $\text{MMD}^2$ par Random Fourier Features ($\mathcal{O}(n)$, seuil au quantile 99,5 % normal) complété par une porte d'écart moyen lent pour capter les fuites mémoire graduelles.
+2. **Typage spatio-temporel (`src/ewat/encoder/`, `typing/`)** : encodeur STGCN + tête siamoise sur les valeurs normalisées et leur tendance sur 4 pas, classées par distance de Mahalanobis.
+3. **Absorption *look-through* (`src/ewat/early_warning/`)** : une dérive classée bénigne sur 6 pas met à jour la fenêtre de référence sans alerter ; une panne confirmée déclenche une alerte typée.
 
-Orchestre Chaos Mesh (baseline → pre → injection → recovery → cool-down) puis
-dumpe les réponses brutes de Prometheus, Jaeger et Loki pour chaque épisode.
-Pas de feature engineering à cette étape, uniquement un échantillonnage
-fidèle de la télémétrie.
-
-Trois modes d'accès aux backends (`--endpoint-mode`) :
-
-- **`nodeport`**: recommandé pour toute campagne > 1 h. Accès direct via
-  NodePort sur un worker Ready. Évite la dégradation SPDY des port-forwards
-  longs (ConnectionReset côté Jaeger observé empiriquement). Voir
-  `collection.nodeport.*` dans `configs/collection.yaml`.
-- **`local-portforward`**: les forwards sont ouverts manuellement, le script
-  les consomme sur `127.0.0.1:<port>`. Pratique pour debug.
-- **`in-cluster`**: exécution depuis un pod du namespace `ewat`.
-
-Option `--manage-port-forwards` : ouvre et **renouvelle** un port-forward
-dédié avant chaque dump d'épisode, puis le ferme. Robuste aux tunnels SPDY
-qui se dégradent après 1-2 h.
-
-Robustesse :
-- **Checkpoint** append-only (`checkpoint.jsonl`) : reprise idempotente après
-  crash ou SIGINT, les épisodes déjà validés sont skip.
-- **Graceful shutdown** : SIGINT/SIGTERM laisse l'épisode en cours finir
-  (delete Chaos Mesh + dump) avant exit.
-- **Quality gate post-dump** : chaque épisode est validé (Prometheus
-  queries_ok non vide, Jaeger n_traces > 0, Loki n_lines > 0). Les échecs
-  sont marqués `.quality_failed` et non checkpointés, donc rejoués.
-- **Timeouts chaos** : 60 s apply / 30 s delete, fallback `--ignore-not-found`
-  pour éviter qu'un delete bloqué ne fige la campagne.
+## CLI, API FastAPI et intégration Prometheus
 
 ```bash
-python -m scripts.record_episode \
-    --config configs/collection.yaml \
-    --base-config configs/default.yaml \
-    --endpoint-mode nodeport       # ou local-portforward / in-cluster
+ewat demo --scenario cpu_starvation --seed 3      # rejouer un scénario synthétique
+ewat example-window | ewat predict -               # fenêtre JSON [T][6][17] -> drift, type, latence
+ewat serve                                         # API FastAPI sur :8000 (/predict)
+ewat export-prometheus --print-example > queries.json
 ```
 
-Sortie : `data/raw/episode_<scenario>_<rep>_<ts>/` contenant
-`episode.json`, `manifest.json`, `prometheus_range.json.gz`,
-`jaeger_spans.json.gz`, `loki_logs.json.gz`.
+Guides détaillés : [tutoriel Prometheus](docs/tutorial_prometheus.md), [architecture](docs/ARCHITECTURE.md), [collecte Kubernetes 3 phases (Chaos Mesh + Prometheus + Jaeger + Loki sur cluster RKE2 9 nœuds)](docs/COLLECTE.md), [campagne Train Ticket 41 services (`v5`)](v5/LAUNCH.md) et [guide de reprise](HANDOVER.md). Développement local : `make dev`, `make test`, `make lint`.
 
-Contrôle rapide de la complétude (lit uniquement les manifests, pas de
-gunzip) :
+## Limites connues
 
-```bash
-python -m scripts.validate_raw --raw-root data/raw
-python -m scripts.validate_raw --episode data/raw/episode_crash_000_... --strict
-```
-
-### Phase 2: build_features
-
-Rejouable à volonté, hors cluster. Construit `S(t) ∈ ℝ^{N×17}`,
-`A(t) ∈ ℝ^{N×N×3}` et `labels.parquet` à partir des dumps bruts via les
-extracteurs fichier (`src/telemetry/extractors/`) qui réutilisent la logique
-des collecteurs online.
-
-```bash
-python -m scripts.build_features \
-    --raw-root data/raw \
-    --base-config configs/default.yaml \
-    --config configs/collection.yaml \
-    --feature-set v1 \
-    --grid-step-s 30 \
-    --trace-window-s 120
-```
-
-Sortie : `data/features/v1/<episode_id>/{signal.npz,signal_mask.npz,adjacency.npz,labels.parquet,services.json,graph_stats.csv,metadata.json,feature_provenance.json}`
-
-### Phase 3: assemble_dataset
-
-Applique les filtres qualité, vérifie la stabilité de l'ensemble V des
-services, puis produit un split **strictement temporel** (train/val/test) des
-épisodes.
-
-```bash
-python -m scripts.assemble_dataset \
-    --features-root data/features/v1 \
-    --output data/datasets/ewat_v1 \
-    --train-ratio 0.70 \
-    --val-ratio   0.15
-```
-
-Sortie : `data/datasets/ewat_v1/{episodes/,index.parquet,split.json,services.json,summary.csv,dataset.json}`
-
-### Validation / quality gates
-
-```bash
-# Un épisode feature-isé
-python -m scripts.validate_dataset --episode data/features/v1/<episode_id>
-
-# Tous les épisodes d'un feature-set
-python -m scripts.validate_dataset --features-root data/features/v1
-
-# Un dataset assemblé
-python -m scripts.validate_dataset --dataset data/datasets/ewat_v1 --strict
-```
-
-## Scénarios
-
-Définis dans `k8s/chaos-mesh/registry.yaml` et `configs/collection.yaml` :
-
-- **θ_drift (benign)** : `drift_scale_up`, `drift_rolling_deploy`,
-  `drift_config_change`, `drift_traffic_ramp`
-- **θ_anomaly, hard** : `crash`, `oom`, `network_loss`
-- **θ_anomaly, gray** : `intermittent_error`, `fail_slow_latency`, `fail_slow_cpu`
-- **θ_anomaly, contention** : `cpu_starvation`, `memory_pressure`,
-  `noisy_neighbor`, `resource_leak`
-- **θ_{drift ∩ anomaly}** : `faulty_deploy_overlap`
-
-Les scénarios `drift_*` ne sont **pas** des pannes : ils injectent un
-décalage de distribution bénin (scaling, rolling deploy, rampe de trafic) et
-servent à calibrer ε_drift (étape 0 MMD-RFF) et à falsifier H2.
-
-## État actuel
-
-- Pipeline 3-phase opérationnel, extracteurs offline séparés des collecteurs online.
-- Campagne de validation (2 rep × 14 scénarios = 28 épisodes) collectée
-  dans `data/raw_new/` ; les dumps Jaeger y montrent la dégradation SPDY
-  qui a motivé la bascule NodePort + port-forwards renouvelés.
-- Tests unitaires pour collecteurs, signal builder, validation dataset.
-- Scripts chaos complets (contention, gray, drift, systemic, drift∩anomaly).
-
-Détail des évolutions et des décisions de conception : [`docs/evolution.md`](docs/evolution.md).
-
-## EWAT v5: collecte Train Ticket (prête au lancement)
-
-À partir de v5, la collecte bascule sur **Train Ticket** (FudanSELab, 41 microservices
-Spring Cloud) au lieu d'Online Boutique, système plus riche, base publique, bugs réels
-documentés (F1-F22). Tout est dans `v5/` (loadgen, chaos, collect, deploy). Schéma
-**S(t) ∈ ℝ^{T×41×18}** (dataset publié en v5.1 ; le builder produit v5.2, seul M[9]
-diffère — cf. [`docs/COLLECTE.md`](docs/COLLECTE.md) §2). Runbook complet :
-[`v5/LAUNCH.md`](v5/LAUNCH.md).
-
-Trois namespaces (`tt`, `tt-b`, `tt-c`) = 3 runners parallèles (~720 ép, **~7-9 j**). Contrainte
-= RAM (workers ~80-87 %, garde-fou `--ram-ceiling`). Contexte kubectl **épinglé**
-(`V5_KUBE_CONTEXT`, défaut `k8s-research-cluster`) avec préflight bloquant. Collecte **via NodePort,
-zéro port-forward** (Prometheus :32700, Loki :32701, Jaeger :32688/90/92). Runbook : `v5/LAUNCH.md`.
-
-```bash
-# 0. Pré-vol
-kubectl config current-context                          # k8s-research-cluster (sinon export V5_KUBE_CONTEXT=...)
-kubectl apply -f v5/deploy/monitoring_nodeports.yaml    # NodePort Prometheus+Loki (une fois)
-for ns in tt tt-b tt-c; do kubectl get pods -n $ns --no-headers | grep -c 1/1; done  # 64 chacun
-kubectl top nodes | awk '/workers/{print $1,$5}'        # RAM workers < ~85% au repos
-
-# 1. COLLECTE: 3 runners en parallèle (3 terminaux/tmux), Phase 1 (dumps bruts)
-cd v5
-PYTHONPATH=../src python -m collect.run_campaign \
-  --namespace tt   --address http://<CLUSTER_NODE_IP>:32677 \
-  --rep-start 0  --rep-end 10 --reps 30 --pf-offset 0  \
-  --out-root ../data/raw_v5 --users 12 --reset-every 10 --held-out-cap 28 --ram-ceiling 90
-PYTHONPATH=../src python -m collect.run_campaign \
-  --namespace tt-b --address http://<CLUSTER_NODE_IP>:32679 \
-  --rep-start 10 --rep-end 20 --reps 30 --pf-offset 10 \
-  --out-root ../data/raw_v5 --users 12 --reset-every 10 --held-out-cap 28 --ram-ceiling 90
-PYTHONPATH=../src python -m collect.run_campaign \
-  --namespace tt-c --address http://<CLUSTER_NODE_IP>:32681 \
-  --rep-start 20 --rep-end 30 --reps 30 --pf-offset 20 \
-  --out-root ../data/raw_v5 --users 12 --reset-every 10 --held-out-cap 28 --ram-ceiling 90
-# reprise = relancer la même commande (idempotent via episode_meta.json)
-
-# 2. BUILD offline (Phase 2): rejouable, en parallèle de la collecte
-PYTHONPATH=../src python -m collect.build_features_v5 --raw-root ../data/raw_v5 --workers 4
-
-# 3. ASSEMBLAGE + VALIDATION (Phase 3): collecte finie
-cd ..
-python scripts/validate_v5.py --features-root data/raw_v5
-python -m scripts.assemble_dataset --features-root data/raw_v5 \
-  --output data/datasets/ewat_v5 --stratified --train-ratio 0.7 --val-ratio 0.15
-python scripts/enforce_heldout_v5.py --dataset data/datasets/ewat_v5
-python scripts/validate_v5.py --dataset data/datasets/ewat_v5
-```
-
-## Reproduction soutenance (ewat_v3)
-
-Prérequis : dataset `data/datasets/ewat_v3`, features `data/features/v3`.
-
-### Pipeline complet (une commande)
-
-```bash
-python scripts/run_pipeline.py \
-  --dataset data/datasets/ewat_v3 \
-  --features-root data/features/v3 \
-  --output experiments/thesis_run \
-  --seed 42
-```
-
-Enchaîne encodeur → typage siamois → précurseurs → évaluation alertes (MLflow : `ewat_improvements`).
-
-### Figures et tables pour le rapport
-
-```bash
-python -m scripts.export_thesis_figures
-```
-
-Produit ROC/PR, matrice de confusion clusters, heatmap scénario×cluster, et `docs/cluster_semantics.md`.
-Figures LaTeX : `docs/rapport/figures/`.
-
-### Évaluations complémentaires (après entraînement)
-
-```bash
-python -m experiments.h2_lookthrough.eval \
-  --features-root data/features/v3 --typing-dir experiments/typing \
-  --output experiments/h2_lookthrough
-
-python -m experiments.verification.verify_h1_h3 \
-  --typing-dir experiments/typing --encoder-dir experiments/encoder \
-  --precursor-dir experiments/precursor --features-root data/features/v3 \
-  --output experiments/verification
-```
-
-Protocole détaillé : [`docs/evaluation_protocol.md`](docs/evaluation_protocol.md).
-
-### ewat_v4 (optionnel)
-
-Runbook : [`docs/runbook_v4.md`](docs/runbook_v4.md).  
-Retest H2 post-collecte : `bash scripts/dev/run_v4_retest.sh` (nécessite `data/datasets/ewat_v4`).
+- Sur RCAEval, les épisodes de dérive bénigne sont synthétisés à partir des périodes calmes ; le taux de fausses alertes (1,4 %) mesure la résistance à ces transformations, pas à de vrais déploiements de production ([`docs/limitations.md`](docs/limitations.md)).
+- Le typage fin reste perfectible sur RCAEval (`71,5 %` sur les pannes détectées, `45 %` sur `re2ss`/`re2tt`), et le modèle synthétique confond partiellement `cpu_starvation` et `disk_pressure`.
+- L'approche est supervisée : elle requiert des exemples de dérives et de pannes représentatifs par architecture cible.

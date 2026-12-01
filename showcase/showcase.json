@@ -1,0 +1,95 @@
+{
+  "slug": "ewat",
+  "title": "EWAT: early warning and anomaly typing for microservices",
+  "tagline": "Tells harmless drift (load swing, rolling deploy, config change) apart from a real failure in microservice metrics, then names the failure type.",
+  "problem": "Microservice metrics drift all the time: traffic swings, scale-ups and deploys move every distribution. A plain drift detector turns each of these into an alert, so on-call engineers learn to ignore it. EWAT asks two questions instead: is this change harmless, and if not, which kind of fault is it?",
+  "approach": "A two-sample MMD test with random Fourier features compares a reference window with the last five steps of a services × metrics signal; a second gate on the mean shift catches changes too slow for MMD. When a gate opens, an STGCN encoder and a Siamese projection embed the window (values plus their 4-step trend) and a Mahalanobis classifier types it. Drift typed harmless for 6 steps replaces the reference without alerting; a fault confirmed for 2 or 3 steps raises a typed alert. Thresholds are set on dev episodes and frozen before the held-out run, where ewat is compared with ten reference detectors on RCAEval RE1/RE2 and on seeded synthetic episodes.",
+  "stack": [
+    "Python",
+    "PyTorch",
+    "NumPy",
+    "river",
+    "PyOD",
+    "FastAPI",
+    "matplotlib",
+    "vhs",
+    "ffmpeg"
+  ],
+  "demo": {
+    "gif": "showcase/demo.gif",
+    "mp4": "showcase/demo.mp4",
+    "poster": "showcase/poster.png",
+    "kind": "synthetic",
+    "caption": "`ewat demo` computes live on a seeded synthetic episode (no cluster data): drift score per step, a harmless drift typed and absorbed, then a slow memory leak on the `recommendation` service raising a resource_leak alert 210 s after onset; the timeline chart follows."
+  },
+  "reproduce": [
+    "pip install \".[bench]\" --extra-index-url https://download.pytorch.org/whl/cpu",
+    "ewat demo --plot poster.png",
+    "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+    "bash showcase/make_showcase.sh"
+  ],
+  "results": [
+    {
+      "label": "False alarms on harmless drift, RCAEval RE1+RE2 held-out",
+      "value": "1.4 % [0.7, 2.2]; closest reference (CUSUM): 5.1 % [3.6, 6.7]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "held-out runs of the 6 RCAEval groups: 240 measured fault cases, 720 harmless episodes CONSTRUCTED from their normal periods; 10 s steps; thresholds set on dev runs; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "Faults detected, RCAEval RE1+RE2 held-out",
+      "value": "87.2 % [83.1, 91.0]; closest reference (CUSUM): 84.2 % [79.6, 88.8]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "held-out runs of the 6 RCAEval groups: 240 measured fault cases, 720 harmless episodes CONSTRUCTED from their normal periods; 10 s steps; thresholds set on dev runs; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "Median detection delay, RCAEval RE1+RE2 held-out",
+      "value": "50 s [50, 50]; closest reference (CUSUM): 290 s [270, 320]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "held-out runs of the 6 RCAEval groups: 240 measured fault cases, 720 harmless episodes CONSTRUCTED from their normal periods; 10 s steps; thresholds set on dev runs; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "False alarms on harmless drift, synthetic held-out",
+      "value": "2.0 % [0.8, 3.3]; closest reference (N-Sigma (RCAEval)): 3.5 % [1.5, 6.0]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "300 fault and 200 harmless generated episodes (generated; train seeds 10000+, dev seeds 20000+, held-out seeds 0..49 per scenario); 30 s steps; thresholds set on dev seeds; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "Faults detected, synthetic held-out",
+      "value": "98.0 % [96.4, 99.2]; closest reference (N-Sigma (RCAEval)): 80.7 % [76.3, 85.0]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "300 fault and 200 harmless generated episodes (generated; train seeds 10000+, dev seeds 20000+, held-out seeds 0..49 per scenario); 30 s steps; thresholds set on dev seeds; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "Median detection delay, synthetic held-out",
+      "value": "90 s [90, 90]; closest reference (N-Sigma (RCAEval)): 90 s [60, 90]",
+      "command": "ewat data rcaeval && ewat compare --suite all --seeds 0 1 2",
+      "setup": "300 fault and 200 harmless generated episodes (generated; train seeds 10000+, dev seeds 20000+, held-out seeds 0..49 per scenario); 30 s steps; thresholds set on dev seeds; seeds 0, 1, 2; 95 % bootstrap intervals over episodes; x86_64, 8 CPU threads, no GPU"
+    },
+    {
+      "label": "Slow resource leak, synthetic (shipped model)",
+      "value": "96.0 % detected, median delay 315 s (round 1: 76 %, 630 s)",
+      "command": "ewat benchmark --episodes 50 --seed0 0",
+      "setup": "synthetic (ewat.synthetic), 6 services × 17 features, 30 s steps, eval seeds 0..49 per scenario, x86_64, 8 CPU threads, no GPU, torch 2.11.0+cpu"
+    },
+    {
+      "label": "Fault-type accuracy on detected faults, synthetic (shipped model)",
+      "value": "79.4 %",
+      "command": "ewat benchmark --episodes 50 --seed0 0",
+      "setup": "synthetic (ewat.synthetic), 6 services × 17 features, 30 s steps, eval seeds 0..49 per scenario, x86_64, 8 CPU threads, no GPU, torch 2.11.0+cpu"
+    },
+    {
+      "label": "Per-step latency (drift gate + typing)",
+      "value": "p50 0.26 ms, p95 2.1 ms",
+      "command": "ewat benchmark --episodes 50 --seed0 0",
+      "setup": "500 episodes, synthetic (ewat.synthetic), 6 services × 17 features, 30 s steps, eval seeds 0..49 per scenario, x86_64, 8 CPU threads, no GPU, torch 2.11.0+cpu"
+    }
+  ],
+  "limits": [
+    "RCAEval has no labelled harmless change: the harmless-drift episodes are constructed from its normal periods (load swing, rolling deploy, config change), so the false-alarm rate holds for these transforms, not for real deploys.",
+    "ewat is not first on every measure: on RCAEval ADWIN detects more faults (93.8 % vs 87.2 %, with 27.1 % false alarms) and N-Sigma and BARO alert 10 s earlier (detecting 48 % of faults); on the synthetic set Merlion's AutoEncoder has fewer false alarms (0.8 % vs 2.0 %) while detecting 24.6 % of faults.",
+    "Fault typing is weak on RCAEval: 71.5 % of detected faults get the right type (45 % on re2ss and re2tt); on the synthetic set the shipped model confuses cpu_starvation and disk_pressure (79.4 % overall).",
+    "ewat is supervised: it needs examples of each fault and each harmless drift, and one model per system. The demo API expects 6 services × 17 features."
+  ],
+  "role": "Sole developer. Built during my ML research internship at Devoteam (AIOps), where it is used internally.",
+  "repo": "https://github.com/Wassbdr/ewat"
+}
