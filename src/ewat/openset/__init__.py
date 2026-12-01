@@ -12,7 +12,22 @@ Two complementary detectors:
   Weibull is unreliable on small samples.
 """
 
-from ewat.openset.mahalanobis import MahalanobisOOD
-from ewat.openset.openmax import OpenMax
+from importlib import import_module
 
-__all__ = ["OpenMax", "MahalanobisOOD"]
+# Resolved on first access, so importing one submodule does not pull the
+# dependencies of the others (pandas, scikit-learn, scipy are optional).
+_LAZY = {
+    "OpenMax": "ewat.openset.openmax",
+    "MahalanobisOOD": "ewat.openset.mahalanobis",
+}
+
+__all__ = [
+    "OpenMax",
+    "MahalanobisOOD",
+]
+
+
+def __getattr__(name: str):
+    if name in _LAZY:
+        return getattr(import_module(_LAZY[name]), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
