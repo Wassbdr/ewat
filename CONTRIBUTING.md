@@ -54,7 +54,7 @@ méthodologique identifiée, et l'enfreindre invalide silencieusement un résult
 
 - **EWAT n'est pas du RCA.** Le RCA est post-mortem (Où, Pourquoi, après la
   panne) ; EWAT est de l'early warning (Quoi, Dans combien de temps, avant la
-  panne). Le projet frère `matrix_simple` traite l'autre moitié du problème.
+  panne). Le projet frère `starca` traite l'autre moitié du problème.
 - **Jamais Granger, toujours Transfer Entropy** (estimateur KSG, Kraskov 2004),
   avec seuil par bootstrap de permutation et correction FDR.
 - **Jamais de mise à zéro du signal pendant un drift** : toujours le mécanisme
