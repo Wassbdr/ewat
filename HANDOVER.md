@@ -27,7 +27,7 @@ types de pannes.
 
 **EWAT n'est pas du RCA.** Le RCA est post-mortem, après la panne, il dit *où*
 et *pourquoi*. EWAT est du pré-mortem : il dit *quoi* et *dans combien de temps*,
-avant. Le projet frère `matrix_simple` traite l'autre moitié du problème (RCA,
+avant. Le projet frère `starca` traite l'autre moitié du problème (RCA,
 framework STA) ; les deux dépôts sont indépendants.
 
 Trois hypothèses falsifiables structurent le travail :
@@ -195,7 +195,7 @@ Quatre axes d'évolution post-stage, par ordre de maturité :
 | **A, Couplage ontologie / prédiction** | L'ontologie (étape 2b) et les précurseurs (étape 3) sont aujourd'hui indépendants. Utiliser les relations causales TE-KSG pour conditionner la prédiction. | `src/ewat/ontology/`, `experiments/ontology_v2/results.md` |
 | **B, Précursion solide** | H3 est validé mais le siamois surapprend en ~3 epochs. Comprendre et corriger cette limitation structurelle. | `experiments/h3_robustness/`, limitation L10 dans `docs/limitations.md` |
 | **C, Open-set** | Rejeter les types d'anomalie jamais vus plutôt que de les forcer dans un cluster existant. Mahalanobis et OpenMax sont implémentés mais peu évalués. | `src/ewat/openset/`, `experiments/architecture_v2/openset_eval.py` |
-| **D, Déploiement** | Le pipeline tient le budget de latence (p95 = 13 ms contre 5 s de budget) mais n'a jamais été servi en ligne. `matrix_simple` a un stack MLOps complet dont s'inspirer. | `src/ewat/alerts/`, `experiments/bench/latency_e2e.py` |
+| **D, Déploiement** | Le pipeline tient le budget de latence (p95 = 13 ms contre 5 s de budget) mais n'a jamais été servi en ligne. `starca` a un stack MLOps complet dont s'inspirer. | `src/ewat/alerts/`, `experiments/bench/latency_e2e.py` |
 
 Deux pistes déjà explorées et **négatives**, à ne pas refaire à l'identique :
 le transfert zero-shot vers RCAEval (H3 AUROC = 0,495, la discrimination de

@@ -4,7 +4,7 @@
 
 ![Démo terminal : un épisode synthétique traité en direct, puis la chronologie](showcase/demo.gif)
 
-Contrairement à l'analyse de cause racine post-panne (assurée par le dépôt compagnon [`matrix_simple`](https://github.com/Wassbdr/matrix_simple)), EWAT agit **en amont** (*quoi* et *avant la panne*) pour éviter la fatigue d'alerte lors des déploiements et variations de trafic.
+Contrairement à l'analyse de cause racine post-panne (assurée par le dépôt compagnon [`starca`](https://github.com/Wassbdr/starca)), EWAT agit **en amont** (*quoi* et *avant la panne*) pour éviter la fatigue d'alerte lors des déploiements et variations de trafic.
 
 ## Démarrage rapide
 
