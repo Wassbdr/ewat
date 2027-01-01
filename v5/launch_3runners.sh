@@ -21,7 +21,7 @@ SRC="$REPO/src"
 OUT="$REPO/data/raw_v5"
 
 KCTX="${V5_KUBE_CONTEXT:-observit-cluster1}"
-NODE_IP="${NODE_IP:-192.0.2.12}"
+NODE_IP="${NODE_IP:-10.0.0.12}"
 USERS="${V5_USERS:-12}"
 REPS="${V5_REPS:-30}"
 RESET="${V5_RESET_EVERY:-10}"

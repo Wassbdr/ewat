@@ -39,7 +39,7 @@ def test_clean_release_passes(clean_release):
 @pytest.mark.parametrize(
     "leak, pattern",
     [
-        ("192.0.2.12", "private_ipv4"),
+        ("10.0.0.12", "private_ipv4"),
         ("10.43.0.10", "private_ipv4"),
         ("rancher.example.internal", "internal_dns"),
         ("observit-cluster1-workers-58w74-mwxb2", "node_name"),
@@ -93,7 +93,7 @@ def test_author_identity_flagged_in_data_files(tmp_path):
 
 def test_infra_leak_in_doc_file_still_fails(tmp_path):
     # A doc file tolerates the author name but NOT infrastructure leaks.
-    (tmp_path / "README.md").write_text("host: 192.0.2.12\n")
+    (tmp_path / "README.md").write_text("host: 10.0.0.12\n")
     _write_episode(tmp_path / "data" / "ep1", {"scenario": {"name": "x"}})
     report = audit(tmp_path, allowlist=set())
     assert not report["clean"]

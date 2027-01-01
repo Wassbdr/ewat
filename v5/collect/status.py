@@ -34,7 +34,7 @@ CHAOS_KINDS = ("stresschaos", "networkchaos", "podchaos", "dnschaos",
                "timechaos", "iochaos")
 KCTX = os.environ.get("V5_KUBE_CONTEXT", "observit-cluster1")
 KC = ["kubectl", "--context", KCTX]
-NODE_IP = os.environ.get("V5_NODE_IP", "192.0.2.12")
+NODE_IP = os.environ.get("V5_NODE_IP", "10.0.0.12")
 PROM_NP = os.environ.get("V5_PROM_NODEPORT", "32700")
 MIN_CPU_SERIES = 40  # même seuil que run_campaign._backends_scraping
 
