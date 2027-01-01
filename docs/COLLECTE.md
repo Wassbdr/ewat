@@ -102,7 +102,7 @@ builder produit aujourd'hui.
 > Le dataset `ewat_v5` et **tous les résultats publiés sont en v5.1** (vérifié :
 > les épisodes portent `dataset_schema_version = "v5.1"`). Or
 > `v5/collect/build_features_v5.py` fixe `SCHEMA_VERSION = SCHEMA_V5_2` depuis le
-> commit `c4b599b`, donc **le builder émet v5.2**.
+> commit `3fa3483`, donc **le builder émet v5.2**.
 >
 > Les deux schémas ne diffèrent **que par M[9]** : `jvm_threads_blocked` en v5.1,
 > `jvm_threads_live` en v5.2. Refeaturiser un épisode v5.1 aujourd'hui produit
