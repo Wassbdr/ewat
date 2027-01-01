@@ -47,7 +47,7 @@ sur test uniquement.
 \label{sec:diff_layernorm}
 
 \paragraph{Problème.}
-Un commit de refactoring (commit \texttt{6543c69}) avait activé un module
+Un commit de refactoring (commit \texttt{1bc6209}) avait activé un module
 \texttt{LayerNorm} dans le TCN de l'encodeur après l'entraînement : le modèle était
 entraîné sans LayerNorm activé, mais l'inférence l'utilisait.
 Ce décalage train/inférence produisait des embeddings légèrement hors distribution,
