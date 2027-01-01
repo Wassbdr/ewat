@@ -274,7 +274,7 @@ class Query:
         # print("contacts")
         # pprint(data)
 
-        ids = [d.get("id") for d in data if d.get("id") != None]
+        ids = [d.get("id") for d in data if d.get("id") is not None]
         # pprint(ids)
         return ids
 

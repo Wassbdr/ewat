@@ -166,9 +166,6 @@ Défauts identifiés, non corrigés, à traiter en connaissance de cause.
 
 | Où | Quoi | Effet |
 |---|---|---|
-| `v5/loadgen/runner.py:92` | `logger` non défini (`F821`) | **`NameError` sur le chemin d'échec du login admin** : la campagne plante là où elle devrait seulement avertir |
-| `v5/loadgen/atomic_queries.py` (×9) | `if response.status_code is not 200` (`F632`) | Comparaison d'identité sur un littéral : le comportement dépend de l'internement des petits entiers en CPython. Code vendorisé FudanSELab, laissé aligné sur l'amont |
-| `v5/loadgen/queries.py:276` | `!= None` (`E711`) | Sans effet ici, mais fragile |
 | `v5/loadgen/atomic_queries.py:8-12` | Cookie de session et JWT en dur | Placeholders de démonstration amont (JWT expiré en 2021), pas des identifiants du cluster, mais présents dans un fichier versionné |
 | `build_features_v5.py` vs `ewat_v5` | Le builder émet **v5.2**, le dataset publié est **v5.1** | Refeaturiser change M[9] (`jvm_threads_blocked` → `jvm_threads_live`) ; les chiffres deviennent incomparables et `validate_v5` accepte les deux sans alerter |
 | `src/ewat/typing/saliency_explainer.py` | ρ_Spearman(gradient, permutation) = −0,34 | Méthode gradient non validée ; les fiches de cluster restent indicatives |

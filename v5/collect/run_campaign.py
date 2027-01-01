@@ -92,7 +92,7 @@ def _backends_scraping(namespace: str, min_cpu_series: int = 40) -> bool:
     import urllib.parse
     import urllib.request
 
-    node = os.environ.get("V5_NODE_IP", "172.16.203.12")
+    node = os.environ.get("V5_NODE_IP", "10.0.0.12")
     prom = f"http://{node}:{os.environ.get('V5_PROM_NODEPORT', '32700')}"
     loki = f"http://{node}:{os.environ.get('V5_LOKI_NODEPORT', '32701')}"
     # 1) Prometheus couvre-t-il VRAIMENT le namespace ? (≥ min_cpu_series séries)

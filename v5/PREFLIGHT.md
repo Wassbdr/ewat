@@ -88,7 +88,7 @@ injection) ; Loki sain + logs tt frais (5 min) au 2026-07-07.
 cd v5
 # drift (un par kind) — épisode court via override phases
 V5_PHASES="4,4,3,6,3" python -m collect.run_episode --scenario rolling_deploy \
-    --out ../data/pilot/rolling_deploy --address http://172.16.203.12:32677
+    --out ../data/pilot/rolling_deploy --address http://10.0.0.12:32677
 V5_PHASES="4,4,3,6,3" python -m collect.run_episode --scenario autoscale_up ...
 # F5 (env bug) — passer par apply-bug manuel puis observer, OU un run_episode dédié
 python -m chaos.inject apply-bug F5 ; # observer Grafana/Prom ; puis :

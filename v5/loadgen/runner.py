@@ -29,6 +29,8 @@ logging.basicConfig(level=logging.WARNING)
 from loadgen import scenarios  # noqa: E402
 from loadgen.queries import Query  # noqa: E402
 
+logger = logging.getLogger(__name__)
+
 
 # Opérations « légères » directes (méthodes Query) pour réveiller les services
 # que les flux métier ne touchent pas : food, route, assurance, contacts, admin.
