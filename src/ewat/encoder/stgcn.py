@@ -69,7 +69,7 @@ class _SpatialGCNLayer(nn.Module):
         # the unit self-loop dominates for isolated nodes and is negligible
         # against high-volume edges. Default False: the flag is not encoded in
         # the state_dict, so old checkpoints must keep the trained behaviour
-        # (cf. the 6543c69 LayerNorm post-training regression).
+        # (cf. the 1bc6209 LayerNorm post-training regression).
         self.use_self_loops = bool(use_self_loops)
 
     def _normalised_adj(self, adj: torch.Tensor) -> torch.Tensor:

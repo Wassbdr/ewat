@@ -307,7 +307,7 @@ Suite à l'audit méthodologique post-Phase C, 5 critiques (C-1 à C-5) ont ét�
 **H3 ✓ PASS** — 8/10 types prédictibles (graine 42) ; 7-8/K selon la graine.
 C6/C9 : NaN par manque d'épisodes test (n_pos=1). C3 IC le plus large [0.636, 0.930] (n_pos=3).
 
-_Correction 2026-05-11_ : k* identiques à STATUS.md original. AUROC légèrement supérieur (+0.3–1.6 pp) car le résidu STGCN du commit 6543c69 (LayerNorm TCN activé post-entraînement) est désormais corrigé — forward reverted au comportement de l'entraînement.
+_Correction 2026-05-11_ : k* identiques à STATUS.md original. AUROC légèrement supérieur (+0.3–1.6 pp) car le résidu STGCN du commit 1bc6209 (LayerNorm TCN activé post-entraînement) est désormais corrigé — forward reverted au comportement de l'entraînement.
 
 **Baselines précurseurs** — deux niveaux de comparaison :
 
