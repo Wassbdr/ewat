@@ -7,7 +7,7 @@ _Rédigé à 19h08 (CEST) suite à la session de diagnostic en direct._
 ## Contexte
 
 Campagne de collecte v5 (EWAT Train Ticket, 3 runners parallèles, cible ~720 épisodes).
-Monitoring tmux `ewat` sur la VM `ewat-0` (172.16.203.12).
+Monitoring tmux `ewat` sur la VM `ewat-0` (192.0.2.12).
 
 État observé à **15h51 CEST** :
 
@@ -39,7 +39,7 @@ réussis=186/710 (~26%)  échecs=156  buildés=85
 
 ### 🔴 #1 : Disque plein sur `jnk2v` (cause primaire, ancienne)
 
-**Nœud** : `observit-cluster1-workers-58w74-jnk2v` (172.16.203.91)
+**Nœud** : `observit-cluster1-workers-58w74-jnk2v` (192.0.2.91)
 
 ```
 FreeDiskSpaceFailed  x809 over 8d  kubelet  Failed to garbage collect required amount
@@ -61,11 +61,11 @@ Répartition des 8 nœuds au moment du diagnostic :
 
 | Nœud | IP | Status | Schedulable | Raison |
 |---|---|---|---|---|
-| `9bwls` | 172.16.203.12 | Ready | ❌ | Cordonné juin 3, intentionnel (VM campagne) |
-| `dkhfv` | 172.16.203.232 | Ready | ✅ | "Too many pods" (pod count limit) |
-| `gvx5k` | 172.16.203.191 | Ready | ✅ | "Too many pods" (pod count limit) |
-| `jnk2v` | 172.16.203.91 | NotReady→Ready | ✅ | Disque plein, flapping |
-| `jz7mn` | 172.16.203.196 | Ready | ❌ | Cordonné depuis **juin 5** : 16% RAM, raison inconnue |
+| `9bwls` | 192.0.2.12 | Ready | ❌ | Cordonné juin 3, intentionnel (VM campagne) |
+| `dkhfv` | 192.0.2.232 | Ready | ✅ | "Too many pods" (pod count limit) |
+| `gvx5k` | 192.0.2.191 | Ready | ✅ | "Too many pods" (pod count limit) |
+| `jnk2v` | 192.0.2.91 | NotReady→Ready | ✅ | Disque plein, flapping |
+| `jz7mn` | 192.0.2.196 | Ready | ❌ | Cordonné depuis **juin 5** : 16% RAM, raison inconnue |
 | masters ×3 | - | Ready | ❌ | Taint control-plane/etcd |
 
 Message scheduler :

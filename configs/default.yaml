@@ -1,7 +1,7 @@
 cluster:
   name: "observit-cluster1"
   context: "observit-cluster1"
-  api_endpoint: "https://rancher.devolab.lan/k8s/clusters/c-m-wggchl9h"
+  api_endpoint: "https://rancher.example.internal/k8s/clusters/c-m-wggchl9h"
   k8s_version: "v1.32.7+rke2r1"
   nodes_total: 9
   nodes_ready: 8

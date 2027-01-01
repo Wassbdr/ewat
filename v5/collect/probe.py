@@ -76,7 +76,7 @@ def nodeport_bases(ns: str = NAMESPACE) -> dict:
     if "<" in _NODE_IP or not _NODE_IP:
         raise RuntimeError(
             f"V5_NODE_IP non défini (_NODE_IP={_NODE_IP!r}). "
-            "Exporter l'IP du node, ex. `export V5_NODE_IP=172.16.203.12`.")
+            "Exporter l'IP du node, ex. `export V5_NODE_IP=192.0.2.12`.")
     jnp = _JAEGER_NP.get(ns)
     if not jnp:
         raise RuntimeError(f"NodePort Jaeger inconnu pour ns={ns} (compléter _JAEGER_NP)")

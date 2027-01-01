@@ -183,8 +183,7 @@ des préférences de style : chacun correspond à une erreur méthodologique
 identifiée.
 
 Les dettes techniques connues et non corrigées sont listées dans
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) § Dettes connues, dont un
-`NameError` latent dans `v5/loadgen/runner.py`.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) § Dettes connues.
 
 ## 7. Suites possibles
 
